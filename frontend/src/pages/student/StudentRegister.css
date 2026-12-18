@@ -1,0 +1,39 @@
+.student-register-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  background-color: var(--background);
+  padding: var(--spacing-3);
+}
+
+.register-card {
+  background-color: var(--surface);
+  border-radius: var(--radius-card);
+  padding: var(--spacing-4);
+  width: 100%;
+  max-width: 450px;
+  box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.05);
+  border: 1px solid var(--border-color);
+}
+
+.register-title {
+  text-align: center;
+  margin-bottom: var(--spacing-1);
+}
+
+.register-subtitle {
+  text-align: center;
+  color: var(--text-light);
+  margin-bottom: var(--spacing-4);
+}
+
+.register-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.register-submit-btn {
+  margin-top: var(--spacing-2);
+  width: 100%;
+}

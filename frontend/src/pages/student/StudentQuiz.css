@@ -1,0 +1,120 @@
+.student-quiz-container {
+  min-height: 100vh;
+  background-color: var(--background);
+  padding-bottom: var(--spacing-8);
+}
+
+.quiz-header {
+  background-color: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  box-shadow: 0px 4px 10px rgba(0,0,0,0.05);
+}
+
+.quiz-header-content {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: var(--spacing-3);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.quiz-header-content h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+.timer {
+  font-weight: 700;
+  font-size: 18px;
+  padding: 8px 16px;
+  background-color: var(--background);
+  border-radius: 20px;
+  border: 1px solid var(--border-color);
+}
+
+.timer-warning {
+  color: #ef4444;
+  border-color: #ef4444;
+  animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+
+.quiz-main {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: var(--spacing-4) var(--spacing-3);
+}
+
+.question-card {
+  background-color: var(--surface);
+  padding: var(--spacing-4);
+  border-radius: var(--radius-card);
+  margin-bottom: var(--spacing-3);
+  box-shadow: 0px 4px 15px rgba(0,0,0,0.02);
+}
+
+.question-text {
+  font-family: var(--font-body);
+  font-size: 18px;
+  margin-bottom: var(--spacing-3);
+}
+
+.options-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.option-label {
+  display: flex;
+  align-items: center;
+  padding: var(--spacing-2);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.option-label:hover {
+  background-color: rgba(79, 70, 229, 0.05);
+}
+
+.option-label.selected {
+  border-color: var(--primary);
+  background-color: rgba(79, 70, 229, 0.1);
+  font-weight: 700;
+}
+
+.option-input {
+  margin-right: 12px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+
+.submit-container {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--spacing-4);
+}
+
+.quiz-loading, .quiz-error {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  font-size: 20px;
+  font-weight: bold;
+}
+
+.quiz-error {
+  color: #ef4444;
+}

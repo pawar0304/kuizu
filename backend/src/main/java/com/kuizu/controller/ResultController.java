@@ -1,5 +1,6 @@
 package com.kuizu.controller;
 
+import com.kuizu.dto.ResultDetailDto;
 import com.kuizu.dto.SubmissionDto;
 import com.kuizu.entity.Result;
 import com.kuizu.service.ResultService;
@@ -25,5 +26,15 @@ public class ResultController {
     public ResponseEntity<List<Result>> getResults(@PathVariable Long examId) {
         List<Result> results = resultService.getResultsByExam(examId);
         return ResponseEntity.ok(results);
+    }
+
+    @GetMapping("/api/results/detail/{resultId}")
+    public ResponseEntity<?> getResultDetails(@PathVariable Long resultId) {
+        try {
+            ResultDetailDto detail = resultService.getResultDetails(resultId);
+            return ResponseEntity.ok(detail);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 }

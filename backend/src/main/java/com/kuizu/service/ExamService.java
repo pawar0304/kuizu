@@ -30,13 +30,41 @@ public class ExamService {
     public Exam createExam(Exam exam) {
         String uniqueLink = UUID.randomUUID().toString().substring(0, 8);
         exam.setUniqueLink(uniqueLink);
+        if (exam.getStatus() == null || exam.getStatus().isBlank()) {
+            exam.setStatus("ACTIVE");
+        } else {
+            exam.setStatus(exam.getStatus().toUpperCase());
+        }
         return examRepository.save(exam);
+    }
+
+    public Optional<Exam> getExamById(Long id) {
+        return examRepository.findById(id);
+    }
+
+    public Exam updateExam(Long id, Exam updated) {
+        Exam existing = examRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Exam not found with id: " + id));
+        if (updated.getTitle() != null && !updated.getTitle().isBlank()) {
+            existing.setTitle(updated.getTitle());
+        }
+        if (updated.getDescription() != null) {
+            existing.setDescription(updated.getDescription());
+        }
+        if (updated.getTimer() != null && updated.getTimer() > 0) {
+            existing.setTimer(updated.getTimer());
+        }
+        if (updated.getStatus() != null && !updated.getStatus().isBlank()) {
+            existing.setStatus(updated.getStatus().toUpperCase());
+        }
+        return examRepository.save(existing);
     }
 
     public ExamDetailsDto getExamDetails(String uniqueLink) {
         Optional<Exam> examOpt = examRepository.findByUniqueLink(uniqueLink);
         if (examOpt.isPresent()) {
-            List<Question> questions = questionRepository.findByExamId(examOpt.get().getId());
+            Exam exam = examOpt.get();
+            List<Question> questions = questionRepository.findByExamId(exam.getId());
             List<ExamDetailsDto.QuestionDto> questionDtos = questions.stream()
                     .map(q -> {
                         String type = q.getType() != null ? q.getType() : "MCQ";
@@ -52,7 +80,7 @@ public class ExamService {
                                 q.getHint(), rightOptions);
                     })
                     .collect(Collectors.toList());
-            return new ExamDetailsDto(examOpt.get(), questionDtos);
+            return new ExamDetailsDto(exam, questionDtos);
         }
         return null;
     }
@@ -61,7 +89,8 @@ public class ExamService {
         List<Exam> exams = examRepository.findAll();
         return exams.stream().map(exam -> {
             int studentCount = resultRepository.countByExamId(exam.getId());
-            return new ExamSummaryDto(exam, studentCount);
+            int questionCount = questionRepository.countByExamId(exam.getId());
+            return new ExamSummaryDto(exam, studentCount, questionCount);
         }).collect(Collectors.toList());
     }
 }

@@ -27,4 +27,6 @@ public class Exam {
     private Integer timer;
 
     private String uniqueLink;
+
+    private String status = "ACTIVE";
 }

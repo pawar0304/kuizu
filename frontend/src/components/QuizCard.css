@@ -1,0 +1,47 @@
+.quiz-card {
+  background-color: var(--surface);
+  border-radius: var(--radius-card);
+  padding: var(--spacing-3);
+  box-shadow: 0px 4px 20px rgba(0, 0, 0, 0.1);
+  transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+  cursor: pointer;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.quiz-card:hover {
+  transform: scale(1.02);
+  box-shadow: 0px 8px 30px rgba(0, 0, 0, 0.12);
+}
+
+.quiz-card-badge {
+  position: absolute;
+  top: var(--spacing-2);
+  right: var(--spacing-2);
+  background-color: var(--accent);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 12px;
+  text-transform: uppercase;
+}
+
+.quiz-card-title {
+  font-size: 20px;
+  margin-bottom: var(--spacing-1);
+  margin-top: 0;
+}
+
+.quiz-card-desc {
+  color: var(--text-light);
+  font-size: 14px;
+  margin-bottom: var(--spacing-2);
+}
+
+.quiz-card-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}

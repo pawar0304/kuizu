@@ -1,5 +1,6 @@
 package com.kuizu.entity;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -28,6 +29,7 @@ public class Question {
 
     private String type = "MCQ";
 
+    @Column(columnDefinition = "TEXT")
     private String text;
 
     private String option1;
@@ -37,5 +39,13 @@ public class Question {
 
     private String correctAnswer;
 
+    @Column(columnDefinition = "TEXT")
     private String hint;
+
+    private String difficulty = "MEDIUM";
+
+    private String topic;
+
+    @Column(columnDefinition = "TEXT")
+    private String explanation;
 }

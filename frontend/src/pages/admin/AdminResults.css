@@ -1,0 +1,70 @@
+.results-container {
+  min-height: 100vh;
+  background-color: var(--background);
+}
+
+.results-card {
+  background-color: var(--surface);
+  padding: var(--spacing-4);
+  border-radius: var(--radius-card);
+  box-shadow: 0px 4px 20px rgba(0, 0, 0, 0.05);
+  margin-top: var(--spacing-3);
+}
+
+.results-card h2 {
+  margin-bottom: var(--spacing-3);
+}
+
+.table-responsive {
+  overflow-x: auto;
+}
+
+.results-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.results-table th, .results-table td {
+  padding: var(--spacing-2);
+  text-align: left;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.results-table th:last-child, .results-table td:last-child {
+  text-align: right;
+}
+
+.results-table th {
+  background-color: var(--background);
+  font-family: var(--font-heading);
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.results-table tr:hover td {
+  background-color: rgba(79, 70, 229, 0.02);
+}
+
+.no-results {
+  color: var(--text-light);
+  font-style: italic;
+  text-align: center;
+  padding: var(--spacing-4) 0;
+}
+
+.percentage-badge {
+  padding: 4px 8px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.percentage-badge.pass {
+  background-color: #d1fae5;
+  color: #065f46;
+}
+
+.percentage-badge.fail {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
