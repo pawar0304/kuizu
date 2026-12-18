@@ -24,6 +24,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -138,7 +139,14 @@ public class AiToolExecutor {
             new ToolDef("STUDENT", "generate_study_plan",
                     "Analyze a student's quiz result and missed questions to build a personalized topic-by-topic study plan.",
                     Map.of("resultId", new String[]{"integer", "Result ID of the submission"}),
-                    List.of())
+                    List.of()),
+            new ToolDef("SHARED", "navigate_to_page",
+                    "Automatically navigate the Kuizu web app UI to a specific page. Destinations for ADMIN: 'dashboard', 'create_exam', 'questions' (requires examIdentifier or active examId), 'results' (requires examIdentifier or active examId), 'student_preview' (opens the student registration link for an exam). Destinations for STUDENT: 'home', 'result'.",
+                    Map.of(
+                            "destination", new String[]{"string", "Target page: dashboard, create_exam, questions, results, student_preview, result, or home"},
+                            "examIdentifier", new String[]{"string", "Exam ID or title when navigating to questions, results, or student_preview"}
+                    ),
+                    List.of("destination"))
     );
 
     public ArrayNode buildOpenAiTools(String role) {
@@ -189,6 +197,7 @@ public class AiToolExecutor {
     }
 
     private boolean isAllowed(String role, String scope) {
+        if ("SHARED".equalsIgnoreCase(scope)) return true;
         if ("ADMIN".equalsIgnoreCase(role)) return true; // Admin can use all tools including previewing student review
         return "STUDENT".equalsIgnoreCase(scope);
     }
@@ -199,6 +208,18 @@ public class AiToolExecutor {
             JsonNode args,
             AiChatDtos.ChatContext context,
             AtomicBoolean dataChanged,
+            List<AiChatDtos.ActionRecord> actionsExecuted
+    ) {
+        return executeTool(role, toolName, args, context, dataChanged, new AtomicReference<>(), actionsExecuted);
+    }
+
+    public ObjectNode executeTool(
+            String role,
+            String toolName,
+            JsonNode args,
+            AiChatDtos.ChatContext context,
+            AtomicBoolean dataChanged,
+            AtomicReference<String> navigateTo,
             List<AiChatDtos.ActionRecord> actionsExecuted
     ) {
         ObjectNode res = mapper.createObjectNode();
@@ -239,6 +260,12 @@ public class AiToolExecutor {
                 case "get_student_attempt_review" -> res = handleStudentAttemptReview(args, context);
                 case "explain_incorrect_answer" -> res = handleExplainIncorrectAnswer(args, context);
                 case "generate_study_plan" -> res = handleGenerateStudyPlan(args, context);
+                case "navigate_to_page" -> {
+                    res = handleNavigateToPage(role, args, context);
+                    if (!res.has("error") && res.has("navigateTo")) {
+                        navigateTo.set(res.get("navigateTo").asText());
+                    }
+                }
                 default -> res.put("error", "Unknown tool: " + toolName);
             }
             boolean ok = !res.has("error");
@@ -783,6 +810,108 @@ public class AiToolExecutor {
             }
         }
         out.put("summary", "Built study plan covering " + byTopic.size() + " weak topic area(s) for " + detail.getResult().getStudent().getName());
+        return out;
+    }
+
+    private ObjectNode handleNavigateToPage(String role, JsonNode args, AiChatDtos.ChatContext context) {
+        String dest = textArg(args, "destination", "").trim().toLowerCase();
+        String examIdentifier = textArg(args, "examIdentifier", null);
+        Long contextExamId = context != null ? context.getExamId() : null;
+
+        ObjectNode out = mapper.createObjectNode();
+        String path;
+        String label;
+
+        if ("STUDENT".equalsIgnoreCase(role)) {
+            switch (dest) {
+                case "result", "results" -> {
+                    path = "/exam/result";
+                    label = "Quiz Result";
+                }
+                case "home", "exit" -> {
+                    path = "/";
+                    label = "Home";
+                }
+                case "exam", "student_preview" -> {
+                    if (context != null && context.getUniqueLink() != null && !context.getUniqueLink().isBlank()) {
+                        path = "/exam/" + context.getUniqueLink();
+                        label = "Exam Registration";
+                    } else {
+                        return errorNode("No exam link available in your current session.");
+                    }
+                }
+                default -> {
+                    return errorNode("Students can only navigate to 'result' or 'home'.");
+                }
+            }
+            out.put("navigateTo", path);
+            out.put("label", label);
+            out.put("summary", "Navigated to " + label + " (" + path + ")");
+            return out;
+        }
+
+        switch (dest) {
+            case "dashboard", "home" -> {
+                path = "/admin/dashboard";
+                label = "Admin Dashboard";
+            }
+            case "create_exam", "create", "new_exam" -> {
+                path = "/admin/exam/create";
+                label = "Create Exam";
+            }
+            case "questions", "question_manager", "manage_questions" -> {
+                Optional<Exam> examOpt = resolveExam(examIdentifier, contextExamId);
+                if (examOpt.isEmpty()) {
+                    List<Exam> all = examRepository.findAll();
+                    if (all.size() == 1) examOpt = Optional.of(all.get(0));
+                }
+                if (examOpt.isEmpty()) {
+                    return errorNode("Please specify which exam's questions to open (e.g., 'Open questions for Exam #1').");
+                }
+                Exam exam = examOpt.get();
+                path = "/admin/exam/" + exam.getId() + "/questions";
+                label = exam.getTitle() + " Questions";
+                out.put("examId", exam.getId());
+                out.put("examTitle", exam.getTitle());
+            }
+            case "results", "result", "analytics" -> {
+                Optional<Exam> examOpt = resolveExam(examIdentifier, contextExamId);
+                if (examOpt.isEmpty()) {
+                    List<Exam> all = examRepository.findAll();
+                    if (all.size() == 1) examOpt = Optional.of(all.get(0));
+                }
+                if (examOpt.isEmpty()) {
+                    return errorNode("Please specify which exam's results to open (e.g., 'Open results for Exam #1').");
+                }
+                Exam exam = examOpt.get();
+                path = "/admin/results/" + exam.getId();
+                label = exam.getTitle() + " Results";
+                out.put("examId", exam.getId());
+                out.put("examTitle", exam.getTitle());
+            }
+            case "student_preview", "exam_link", "preview", "quiz" -> {
+                Optional<Exam> examOpt = resolveExam(examIdentifier, contextExamId);
+                if (examOpt.isEmpty()) {
+                    List<Exam> all = examRepository.findAll();
+                    if (all.size() == 1) examOpt = Optional.of(all.get(0));
+                }
+                if (examOpt.isEmpty()) {
+                    return errorNode("Please specify which exam link to open.");
+                }
+                Exam exam = examOpt.get();
+                path = "/exam/" + exam.getUniqueLink();
+                label = exam.getTitle() + " (Student Entry)";
+                out.put("examId", exam.getId());
+                out.put("examTitle", exam.getTitle());
+            }
+            default -> {
+                return errorNode("Unknown destination '" + dest + "'. Supported: dashboard, create_exam, questions, results, student_preview.");
+            }
+        }
+
+        out.put("navigateTo", path);
+        out.put("label", label);
+        out.put("summary", "Navigated to " + label + " (" + path + ")");
         return out;
     }
 

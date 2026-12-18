@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+ import { useState, useEffect, useRef, useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { API_BASE_URL, emitKuizuDataUpdated } from '../api/config';
 import './AiChatbotWidget.css';
 
@@ -35,6 +35,7 @@ function formatMessageLine(line, idx) {
 
 const AiChatbotWidget = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [input, setInput] = useState('');
@@ -161,11 +162,15 @@ const AiChatbotWidget = () => {
           role: 'assistant',
           content: data.reply || 'Done.',
           actions: data.actionsExecuted || [],
+          navigateTo: data.navigateTo || null,
           followUps: data.suggestedFollowUps || []
         }
       ]);
       if (data.dataChanged) {
         emitKuizuDataUpdated();
+      }
+      if (data.navigateTo && data.navigateTo !== routeInfo.path) {
+        navigate(data.navigateTo);
       }
     } catch {
       setMessages((prev) => [
@@ -317,13 +322,18 @@ const AiChatbotWidget = () => {
               <div key={idx} className={`kuizu-ai-msg ${m.role === 'user' ? 'user' : 'assistant'}`}>
                 <div className="kuizu-ai-bubble">
                   {m.content.split('\n').map((line, lIdx) => formatMessageLine(line, lIdx))}
-                  {m.actions && m.actions.length > 0 && (
+                  {(m.actions?.length > 0 || m.navigateTo) && (
                     <div className="kuizu-ai-actions-log">
-                      {m.actions.map((a, aIdx) => (
+                      {m.actions?.map((a, aIdx) => (
                         <span key={aIdx} className={`kuizu-ai-action-pill ${a.success ? 'ok' : 'err'}`}>
                           {a.success ? '✓' : '!'} {a.tool}
                         </span>
                       ))}
+                      {m.navigateTo && (
+                        <span className="kuizu-ai-action-pill ok">
+                          🧭 {m.navigateTo}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>

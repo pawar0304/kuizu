@@ -179,5 +179,44 @@ class AiChatbotIntegrationTests {
                 mapper.createObjectNode().put("title", "Hack"), studentCtx, changed, new ArrayList<>());
         assertTrue(denied.has("error"));
         assertFalse(changed.get());
+
+        // 10. Automatic Page Navigation
+        AiChatDtos.ChatRequest navCreateReq = new AiChatDtos.ChatRequest();
+        navCreateReq.setRole("ADMIN");
+        navCreateReq.setMessage("Create a new 25-minute exam titled 'Nav Test Exam' and open it");
+        AiChatDtos.ChatResponse navCreateResp = aiLlmClient.chat(navCreateReq);
+        Exam navExam = examRepository.findByTitleContainingIgnoreCase("Nav Test Exam").get(0);
+        assertEquals("/admin/exam/" + navExam.getId() + "/questions", navCreateResp.getNavigateTo());
+
+        AiChatDtos.ChatRequest navResultsReq = new AiChatDtos.ChatRequest();
+        navResultsReq.setRole("ADMIN");
+        navResultsReq.setMessage("Open results for Nav Test Exam");
+        assertEquals("/admin/results/" + navExam.getId(), aiLlmClient.chat(navResultsReq).getNavigateTo());
+
+        AiChatDtos.ChatRequest navDashReq = new AiChatDtos.ChatRequest();
+        navDashReq.setRole("ADMIN");
+        navDashReq.setMessage("Go to dashboard");
+        assertEquals("/admin/dashboard", aiLlmClient.chat(navDashReq).getNavigateTo());
+
+        AiChatDtos.ChatRequest navCreatePageReq = new AiChatDtos.ChatRequest();
+        navCreatePageReq.setRole("ADMIN");
+        navCreatePageReq.setMessage("Open create exam page");
+        assertEquals("/admin/exam/create", aiLlmClient.chat(navCreatePageReq).getNavigateTo());
+
+        AiChatDtos.ChatRequest navPreviewReq = new AiChatDtos.ChatRequest();
+        navPreviewReq.setRole("ADMIN");
+        navPreviewReq.setMessage("Open student preview for Nav Test Exam");
+        assertEquals("/exam/" + navExam.getUniqueLink(), aiLlmClient.chat(navPreviewReq).getNavigateTo());
+
+        // Student cannot navigate to admin dashboard, but can navigate home
+        var studentAdminNavDenied = toolExecutor.executeTool("STUDENT", "navigate_to_page",
+                mapper.createObjectNode().put("destination", "dashboard"), studentCtx, changed, new ArrayList<>());
+        assertTrue(studentAdminNavDenied.has("error"));
+
+        AiChatDtos.ChatRequest studentHomeReq = new AiChatDtos.ChatRequest();
+        studentHomeReq.setRole("STUDENT");
+        studentHomeReq.setContext(studentCtx);
+        studentHomeReq.setMessage("Go home");
+        assertEquals("/", aiLlmClient.chat(studentHomeReq).getNavigateTo());
     }
 }

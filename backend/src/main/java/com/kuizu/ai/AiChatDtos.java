@@ -64,7 +64,16 @@ public class AiChatDtos {
         private String reply;
         private String mode; // "LOCAL", "GEMINI", "OPENAI"
         private boolean dataChanged;
+        private String navigateTo;
         private List<ActionRecord> actionsExecuted = new ArrayList<>();
         private List<String> suggestedFollowUps = new ArrayList<>();
+
+        public ChatResponse(String reply, String mode, boolean dataChanged, List<ActionRecord> actionsExecuted, List<String> suggestedFollowUps) {
+            this.reply = reply;
+            this.mode = mode;
+            this.dataChanged = dataChanged;
+            this.actionsExecuted = actionsExecuted;
+            this.suggestedFollowUps = suggestedFollowUps;
+        }
     }
 }

@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Service
 public class AiLlmClient {
@@ -109,6 +110,7 @@ public class AiLlmClient {
 
         ArrayNode tools = toolExecutor.buildOpenAiTools(role);
         AtomicBoolean dataChanged = new AtomicBoolean(false);
+        AtomicReference<String> navigateTo = new AtomicReference<>();
         List<AiChatDtos.ActionRecord> actions = new ArrayList<>();
 
         for (int step = 0; step < 6; step++) {
@@ -146,7 +148,7 @@ public class AiLlmClient {
                     JsonNode argsNode = parseJsonSafe(argsRaw);
 
                     ObjectNode toolResult = toolExecutor.executeTool(
-                            role, fnName, argsNode, request.getContext(), dataChanged, actions);
+                            role, fnName, argsNode, request.getContext(), dataChanged, navigateTo, actions);
 
                     ObjectNode toolMsg = messages.addObject();
                     toolMsg.put("role", "tool");
@@ -155,11 +157,11 @@ public class AiLlmClient {
                 }
             } else {
                 String text = msgNode.path("content").asText("Done.");
-                return new AiChatDtos.ChatResponse(text, "OPENAI", dataChanged.get(), actions, defaultFollowUps(role));
+                return new AiChatDtos.ChatResponse(text, "OPENAI", dataChanged.get(), navigateTo.get(), actions, defaultFollowUps(role));
             }
         }
 
-        return new AiChatDtos.ChatResponse("Completed requested actions.", "OPENAI", dataChanged.get(), actions, defaultFollowUps(role));
+        return new AiChatDtos.ChatResponse("Completed requested actions.", "OPENAI", dataChanged.get(), navigateTo.get(), actions, defaultFollowUps(role));
     }
 
     private AiChatDtos.ChatResponse runGeminiLoop(AiChatDtos.ChatRequest request, EffectiveConfig cfg) throws Exception {
@@ -181,6 +183,7 @@ public class AiLlmClient {
 
         ArrayNode tools = toolExecutor.buildGeminiTools(role);
         AtomicBoolean dataChanged = new AtomicBoolean(false);
+        AtomicReference<String> navigateTo = new AtomicReference<>();
         List<AiChatDtos.ActionRecord> actions = new ArrayList<>();
 
         for (int step = 0; step < 6; step++) {
@@ -225,7 +228,7 @@ public class AiLlmClient {
                     JsonNode argsNode = fc.path("args");
 
                     ObjectNode toolResult = toolExecutor.executeTool(
-                            role, fnName, argsNode, request.getContext(), dataChanged, actions);
+                            role, fnName, argsNode, request.getContext(), dataChanged, navigateTo, actions);
 
                     ObjectNode frPart = respParts.addObject().putObject("functionResponse");
                     frPart.put("name", fnName);
@@ -233,11 +236,11 @@ public class AiLlmClient {
                 }
             } else {
                 String finalTxt = textReply.length() > 0 ? textReply.toString() : "Done.";
-                return new AiChatDtos.ChatResponse(finalTxt, "GEMINI", dataChanged.get(), actions, defaultFollowUps(role));
+                return new AiChatDtos.ChatResponse(finalTxt, "GEMINI", dataChanged.get(), navigateTo.get(), actions, defaultFollowUps(role));
             }
         }
 
-        return new AiChatDtos.ChatResponse("Completed requested actions.", "GEMINI", dataChanged.get(), actions, defaultFollowUps(role));
+        return new AiChatDtos.ChatResponse("Completed requested actions.", "GEMINI", dataChanged.get(), navigateTo.get(), actions, defaultFollowUps(role));
     }
 
     private String buildSystemPrompt(String role, AiChatDtos.ChatContext context) {
@@ -247,7 +250,7 @@ public class AiLlmClient {
               .append("Always use the provided tools to inspect the student's actual attempt, explain incorrect answers clearly, and build personalized study plans. ");
         } else {
             sb.append("You are Kuizu AI Instructor Assistant inside the Kuizu quiz platform. ")
-              .append("Use the provided database tools to create/update exams, generate/import/adjust questions (pass full JSON arrays in questionsJson or updatedQuestionsJson when creating/modifying questions for maximum quality!), and analyze student/class performance. ");
+              .append("Use the provided database tools to create/update exams, generate/import/adjust questions (pass full JSON arrays in questionsJson or updatedQuestionsJson when creating/modifying questions for maximum quality!), analyze student/class performance, and call navigate_to_page whenever the user asks to open/visit/go to a page. ");
         }
         if (context != null) {
             if (context.getExamId() != null) sb.append("Active examId in UI: ").append(context.getExamId()).append(". ");

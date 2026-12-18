@@ -8,6 +8,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,22 +30,23 @@ public class AiLocalFallbackService {
         String lower = msg.toLowerCase();
 
         AtomicBoolean dataChanged = new AtomicBoolean(false);
+        AtomicReference<String> navigateTo = new AtomicReference<>();
         List<AiChatDtos.ActionRecord> actions = new ArrayList<>();
 
         String reply;
         List<String> followUps;
 
         if ("STUDENT".equals(role)) {
-            ResultBundle res = handleStudentIntent(msg, lower, request.getContext(), dataChanged, actions);
+            ResultBundle res = handleStudentIntent(msg, lower, request.getContext(), dataChanged, navigateTo, actions);
             reply = res.reply;
             followUps = res.followUps;
         } else {
-            ResultBundle res = handleAdminIntent(msg, lower, request.getContext(), dataChanged, actions);
+            ResultBundle res = handleAdminIntent(msg, lower, request.getContext(), dataChanged, navigateTo, actions);
             reply = res.reply;
             followUps = res.followUps;
         }
 
-        return new AiChatDtos.ChatResponse(reply, "LOCAL", dataChanged.get(), actions, followUps);
+        return new AiChatDtos.ChatResponse(reply, "LOCAL", dataChanged.get(), navigateTo.get(), actions, followUps);
     }
 
     private record ResultBundle(String reply, List<String> followUps) {}
@@ -54,8 +56,14 @@ public class AiLocalFallbackService {
             String lower,
             AiChatDtos.ChatContext context,
             AtomicBoolean dataChanged,
+            AtomicReference<String> navigateTo,
             List<AiChatDtos.ActionRecord> actions
     ) {
+        if (lower.contains("go home") || lower.contains("exit") || lower.contains("navigate home") || lower.contains("take me home")) {
+            ObjectNode args = mapper.createObjectNode().put("destination", "home");
+            ObjectNode out = toolExecutor.executeTool("STUDENT", "navigate_to_page", args, context, dataChanged, navigateTo, actions);
+            return new ResultBundle(formatNavigation(out), List.of());
+        }
         if (lower.contains("study plan") || lower.contains("what should i study") || lower.contains("review plan") || lower.contains("prepare")) {
             ObjectNode args = mapper.createObjectNode();
             ObjectNode out = toolExecutor.executeTool("STUDENT", "generate_study_plan", args, context, dataChanged, actions);
@@ -99,8 +107,24 @@ public class AiLocalFallbackService {
             String lower,
             AiChatDtos.ChatContext context,
             AtomicBoolean dataChanged,
+            AtomicReference<String> navigateTo,
             List<AiChatDtos.ActionRecord> actions
     ) {
+        boolean wantsNavigation = isNavigationIntent(lower);
+        boolean hasExamCreationDetails = msg.contains("'") || msg.contains("\"")
+                || Pattern.compile("\\d+\\s*(?:min|minute|minutes)", Pattern.CASE_INSENSITIVE).matcher(msg).find();
+
+        // 0. Pure navigation intents (e.g. "Open Exam #2 questions", "Go to dashboard", "Open create exam page")
+        if (wantsNavigation && (!lower.contains("create") || !hasExamCreationDetails) && !lower.contains("generate") && !lower.contains("import")) {
+            ObjectNode navArgs = buildNavigationArgs(msg, lower);
+            if (navArgs != null) {
+                ObjectNode out = toolExecutor.executeTool("ADMIN", "navigate_to_page", navArgs, context, dataChanged, navigateTo, actions);
+                return new ResultBundle(formatNavigation(out), List.of(
+                        "Go back to dashboard",
+                        "List all exams"
+                ));
+            }
+        }
         // 1. Bulk import raw text / study notes
         if (lower.contains("bulk import") || lower.contains("import") || looksLikeBulkQuestions(msg)) {
             ObjectNode args = mapper.createObjectNode();
@@ -131,9 +155,16 @@ public class AiLocalFallbackService {
             else if (lower.contains("closed")) args.put("status", "CLOSED");
             else args.put("status", "ACTIVE");
 
-            ObjectNode out = toolExecutor.executeTool("ADMIN", "create_exam", args, context, dataChanged, actions);
-            return new ResultBundle(formatExamCreated(out), List.of(
+            ObjectNode out = toolExecutor.executeTool("ADMIN", "create_exam", args, context, dataChanged, navigateTo, actions);
+            if (!out.has("error") && (wantsNavigation || lower.contains("add question"))) {
+                ObjectNode navArgs = mapper.createObjectNode()
+                        .put("destination", lower.contains("result") ? "results" : "questions")
+                        .put("examIdentifier", out.get("examId").asText());
+                toolExecutor.executeTool("ADMIN", "navigate_to_page", navArgs, context, dataChanged, navigateTo, actions);
+            }
+            return new ResultBundle(formatExamCreated(out, navigateTo.get()), List.of(
                     "Generate 5 questions for '" + out.path("title").asText(title) + "'",
+                    "Open questions for '" + out.path("title").asText(title) + "'",
                     "List all exams"
             ));
         }
@@ -297,15 +328,57 @@ public class AiLocalFallbackService {
         return sb.toString();
     }
 
-    private String formatExamCreated(ObjectNode out) {
+    private String formatExamCreated(ObjectNode out, String navPath) {
         if (out.has("error")) return "⚠️ " + out.get("error").asText();
+        String navNote = navPath != null
+                ? "Opening `" + navPath + "` for you now!"
+                : "Your dashboard has been updated. Want me to generate questions for it now?";
         return "✅ **Exam Created!**\n\n" +
                "- **ID**: #" + out.get("examId").asText() + "\n" +
                "- **Title**: " + out.get("title").asText() + "\n" +
                "- **Timer**: " + out.get("timerMinutes").asInt() + " minutes\n" +
                "- **Status**: `" + out.get("status").asText() + "`\n" +
                "- **Share Path**: `" + out.get("sharePath").asText() + "`\n\n" +
-               "Your dashboard has been updated. Want me to generate questions for it now?";
+               navNote;
+    }
+
+    private String formatNavigation(ObjectNode out) {
+        if (out.has("error")) return "⚠️ " + out.get("error").asText();
+        return "🧭 Navigating to **" + out.path("label").asText("page") + "** (`" + out.path("navigateTo").asText() + "`).";
+    }
+
+    private boolean isNavigationIntent(String lower) {
+        return lower.matches(".*\\b(open|go to|take me|navigate|switch to|visit|back to|show page)\\b.*")
+                || lower.equals("dashboard")
+                || lower.endsWith(" page");
+    }
+
+    private ObjectNode buildNavigationArgs(String msg, String lower) {
+        ObjectNode args = mapper.createObjectNode();
+        String examRef = extractExamIdentifier(msg);
+        if (examRef != null) args.put("examIdentifier", examRef);
+
+        if (lower.contains("dashboard")) {
+            args.put("destination", "dashboard");
+            return args;
+        }
+        if (lower.contains("create") && lower.contains("exam")) {
+            args.put("destination", "create_exam");
+            return args;
+        }
+        if (lower.contains("question")) {
+            args.put("destination", "questions");
+            return args;
+        }
+        if (lower.contains("result") || lower.contains("analytics") || lower.contains("score")) {
+            args.put("destination", "results");
+            return args;
+        }
+        if (lower.contains("student") || lower.contains("preview") || lower.contains("link") || lower.contains("quiz")) {
+            args.put("destination", "student_preview");
+            return args;
+        }
+        return null;
     }
 
     private String formatExamUpdated(ObjectNode out) {
